@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Gingerbread Village — Guildmas</title>
+<style>
+  :root { --icing: #fff7ea; --candy-red: #e63946; --candy-green: #2a9d8f; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: Georgia, 'Times New Roman', serif;
+    background: linear-gradient(180deg, #0b1026 0%, #1b2a52 55%, #2c3e70 100%);
+    color: var(--icing);
+    min-height: 100vh;
+    overflow-x: hidden;
+    text-align: center;
+  }
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 5; }
+  header { padding: 2.2rem 1rem 0.4rem; position: relative; z-index: 2; }
+  h1 { font-size: clamp(1.8rem, 5vw, 3rem); letter-spacing: 0.04em; text-shadow: 0 2px 12px rgba(0,0,0,.5); }
+  .sub { opacity: .85; font-style: italic; margin-top: .3rem; }
+  .moon {
+    position: absolute; top: 24px; right: 6vw; width: 64px; height: 64px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fffbe8, #f3e5b8);
+    box-shadow: 0 0 42px 10px rgba(255,244,190,.45);
+  }
+  .village {
+    display: flex; justify-content: center; align-items: flex-end; gap: clamp(8px, 3vw, 42px);
+    padding: 3.2rem 1rem 0; flex-wrap: wrap; position: relative; z-index: 2;
+  }
+  .house { cursor: pointer; transition: transform .18s ease; }
+  .house:hover { transform: translateY(-6px); }
+  .house .win { fill: #ffd66e; transition: fill .3s; }
+  .house.lit-off .win { fill: #5a4632; }
+  .ground {
+    height: 90px; margin-top: -6px;
+    background: radial-gradient(ellipse at 50% 0%, #ffffff 0%, #dfeaf7 55%, #b9cfe8 100%);
+    border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+    position: relative; z-index: 1;
+  }
+  .panel {
+    position: relative; z-index: 2; padding: 1rem 1rem 2.4rem;
+    display: flex; flex-direction: column; gap: .6rem; align-items: center;
+  }
+  .counter {
+    background: rgba(255,247,234,.12); border: 1px solid rgba(255,247,234,.35);
+    padding: .5rem 1.1rem; border-radius: 999px; font-size: 1.05rem;
+  }
+  .hint { opacity: .75; font-size: .92rem; }
+  footer { padding: 0 1rem 2rem; opacity: .65; font-size: .85rem; position: relative; z-index: 2; }
+  .gumdrop { cursor: pointer; }
+  .gumdrop:hover { opacity: .8; }
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<div class="moon" aria-hidden="true"></div>
+
+<header>
+  <h1>🍬 Gingerbread Village 🍬</h1>
+  <p class="sub">A tiny festive village built for Factory's 12 Days of Guildmas</p>
+</header>
+
+<main class="village" id="village" aria-label="Gingerbread village scene"></main>
+<div class="ground"></div>
+
+<section class="panel">
+  <div class="counter">Candies collected: <strong id="score">0</strong> 🍭</div>
+  <p class="hint">Click the gumdrops on the rooftops to collect them. Click a house to toggle its lights.</p>
+</section>
+
+<footer>Built with Droid Workstreams for #Guildmas · Houses are SVG, snow is canvas, calories are imaginary.</footer>
+
+<script>
+  // --- Village construction -------------------------------------------------
+  // Each house: body color, roof color, gumdrop colors on the roof ridge.
+  const HOUSES = [
+    { body: '#8a5a33', roof: '#b3392e', drops: ['#e63946', '#f1fa8c', '#2a9d8f'], w: 150, h: 120 },
+    { body: '#a06a3a', roof: '#2a9d8f', drops: ['#f4a261', '#e63946', '#f1fa8c'], w: 180, h: 150 },
+    { body: '#7c4f2a', roof: '#7b4ba8', drops: ['#2a9d8f', '#f4a261', '#e63946'], w: 140, h: 105 },
+  ];
+  let score = 0;
+  const scoreEl = document.getElementById('score');
+  const village = document.getElementById('village');
+
+  function gumdrop(cx, cy, color) {
+    return `<circle class="gumdrop" cx="${cx}" cy="${cy}" r="7" fill="${color}" stroke="#fff7ea" stroke-width="2"/>`;
+  }
+
+  function houseSVG(h, idx) {
+    const ridge = h.drops.map((c, i) => gumdrop(30 + i * ((h.w - 60) / (h.drops.length - 1 || 1)), 12, c)).join('');
+    return `
+    <svg class="house" data-house="${idx}" width="${h.w}" height="${h.h + 46}" viewBox="0 0 ${h.w} ${h.h + 46}" role="img" aria-label="Gingerbread house ${idx + 1}">
+      <polygon points="4,46 ${h.w / 2},4 ${h.w - 4},46" fill="${h.roof}" stroke="#fff7ea" stroke-width="4"/>
+      ${ridge}
+      <rect x="14" y="46" width="${h.w - 28}" height="${h.h - 46}" rx="6" fill="${h.body}" stroke="#5d3a1a" stroke-width="3"/>
+      <rect class="win" x="26" y="${h.h - 62}" width="20" height="20" rx="3" stroke="#5d3a1a" stroke-width="2"/>
+      <rect class="win" x="${h.w - 46}" y="${h.h - 62}" width="20" height="20" rx="3" stroke="#5d3a1a" stroke-width="2"/>
+      <rect x="${h.w / 2 - 13}" y="${h.h - 52}" width="26" height="52" rx="12" fill="#5d3a1a" stroke="#fff7ea" stroke-width="2"/>
+      <circle cx="${h.w / 2 + 7}" cy="${h.h - 26}" r="2.6" fill="#ffd66e"/>
+      <rect x="8" y="40" width="7" height="${h.h - 40}" rx="3.5" fill="#e63946"/>
+      <rect x="${h.w - 15}" y="40" width="7" height="${h.h - 40}" rx="3.5" fill="#e63946"/>
+    </svg>`;
+  }
+
+  village.innerHTML = HOUSES.map(houseSVG).join('');
+
+  village.addEventListener('click', (e) => {
+    const drop = e.target.closest('.gumdrop');
+    if (drop) {
+      drop.style.visibility = 'hidden';
+      score += 1;
+      scoreEl.textContent = score;
+      return;
+    }
+    const house = e.target.closest('.house');
+    if (house) house.classList.toggle('lit-off');
+  });
+
+  // --- Snowfall ---------------------------------------------------------------
+  const canvas = document.getElementById('snow');
+  const ctx = canvas.getContext('2d');
+  let flakes = [];
+  function resize() {
+    canvas.width = innerWidth; canvas.height = innerHeight;
+    flakes = Array.from({ length: 140 }, () => ({
+      x: Math.random() * canvas.width,
+      y: Math.random() * canvas.height,
+      r: Math.random() * 2.4 + 0.6,
+      s: Math.random() * 0.9 + 0.35,
+      drift: Math.random() * 0.6 - 0.3,
+    }));
+  }
+  addEventListener('resize', resize); resize();
+  (function fall() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    for (const f of flakes) {
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      f.y += f.s; f.x += f.drift;
+      if (f.y > canvas.height) { f.y = -4; f.x = Math.random() * canvas.width; }
+    }
+    requestAnimationFrame(fall);
+  })();
+
+  // TODO: add a mute-friendly "lights parade" animation on the finale day.
+  // TODO: let visitors pick a village name and show it on a candy sign.
+</script>
+</body>
+</html>
